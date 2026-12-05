@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reelroom prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a lively cinema lobby at night, warm and social, never a spreadsheet.
+   IDEA: the app behaves like a picture house: marquee header, posters, ticket stubs, a screening room.
+   PICTURE: the reaction timeline, a film strip of when audiences gasped, laughed and cried.
+   COLOUR and TYPE: velvet #6e1630 dominant, screen blue #2f6fdb support, popcorn #ffc93c accent; Big Shoulders Display + Figtree.
+   LAYOUT: full-width velvet marquee band, then a 1240px house with a main column and a side aisle. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a0d14);--surface:light-dark(#f7f1f4,#26141d);--surface2:light-dark(#efe5ea,#321a26);--ink:light-dark(#1d1219,#f6eef1);--muted:light-dark(#6b5a63,#bba7b0);--line:light-dark(#e6dbe0,#3d2632);--velvet:light-dark(#6e1630,#7d1a38);--velvet2:light-dark(#8e2142,#9a2448);--blue:light-dark(#2f6fdb,#6c9cff);--pop:#ffc93c;--gasp:#ffc93c;--laugh:#2fb4a2;--cry:#5b8def;--wow:#e0558a;--ugh:#9b8b94}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Big Shoulders Display",Impact,sans-serif;line-height:1.05;margin:0;text-wrap:balance;font-weight:800}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:28px}h3{font-size:21px;font-weight:600}
+a{color:var(--blue)}button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.muted{color:var(--muted)}.small{font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.marquee{background:var(--velvet);color:#fff;padding:14px max(5vw,16px) 0;position:relative}
+.marquee::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:radial-gradient(circle,var(--pop) 2px,transparent 2.6px) 0 0/16px 6px repeat-x}
+.mtop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;max-width:1240px;margin:0 auto}
+.brand{font-family:"Big Shoulders Display",sans-serif;font-weight:800;font-size:34px;letter-spacing:.02em;color:#fff;text-decoration:none;line-height:1}
+.brand small{display:block;font:500 12px Figtree,sans-serif;opacity:.75;letter-spacing:0}
+.search{flex:1 1 220px;max-width:420px;position:relative}
+.search input{width:100%;height:44px;border-radius:22px;border:0;padding:0 18px;background:rgba(255,255,255,.14);color:#fff;font-size:16px}
+.search input::placeholder{color:rgba(255,255,255,.7)}
+.results{position:absolute;top:48px;left:0;right:0;background:var(--bg);color:var(--ink);border-radius:12px;box-shadow:0 12px 30px rgba(40,0,15,.3);z-index:20;overflow:hidden}
+.results a{display:flex;gap:10px;align-items:center;padding:10px 14px;color:inherit;text-decoration:none}
+.results a:hover,.results a:focus{background:var(--surface)}
+.logbtn{margin-inline-start:auto;height:44px;padding:0 20px;border-radius:22px;border:0;background:var(--pop);color:#2b1300;font-weight:700}
+nav.tabs{display:flex;gap:4px;max-width:1240px;margin:10px auto 0;overflow-x:auto;padding-bottom:12px}
+nav.tabs a{color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600;white-space:nowrap;opacity:.82}
+nav.tabs a.on{background:rgba(255,255,255,.16);opacity:1}
+main{max-width:1240px;margin:0 auto;padding:28px max(5vw,16px) 64px}
+.sample{font-size:13px;color:var(--muted);margin:0 0 18px}
+</style>
+<header class="marquee">
+  <div class="mtop">
+    <a class="brand" href="#feed">Reelroom<small>working name · prototype</small></a>
+    <div class="search"><input id="q" type="search" placeholder="Search films and series" autocomplete="off" aria-label="Search films and series"><div class="results" id="res" hidden></div></div>
+    <button class="logbtn" id="openLog">+ Log a watch</button>
+  </div>
+  <nav class="tabs" id="tabs">
+    <a href="#feed" data-r="feed">Feed</a><a href="#discover" data-r="discover">Discover</a><a href="#clubs" data-r="clubs">Clubs</a><a href="#play" data-r="play">Play</a><a href="#profile" data-r="profile">Profile</a>
+  </nav>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border-radius:16px;padding:18px}
+.stackgap>*+*{margin-top:14px}
+.poster{position:relative;aspect-ratio:2/3;border-radius:10px;overflow:hidden;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;padding:10px;text-decoration:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 6px 16px rgba(40,0,15,.18)}
+.poster b{font-family:"Big Shoulders Display",sans-serif;font-weight:800;font-size:clamp(16px,2.2vw,24px);line-height:1;text-shadow:0 1px 8px rgba(0,0,0,.35)}
+.poster i{font-style:normal;font-size:12px;opacity:.85}
+.poster .tag{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.45);font-size:11px;padding:2px 8px;border-radius:10px}
+.mini{width:46px;flex:none;padding:4px}.mini b{font-size:11px}.mini i,.mini .tag{display:none}
+.item{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.who{font-weight:700}.stars{color:var(--pop);letter-spacing:1px;white-space:nowrap;-webkit-text-stroke:.4px #b8860b}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:36px;font-size:14px}
+.pill.on{border-color:var(--wow);color:var(--wow)}
+.live{display:inline-flex;align-items:center;gap:6px;color:var(--blue);font-weight:700;font-size:13px}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue);animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--velvet);color:#fff;font-weight:700}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.blue{background:var(--blue)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:16px}
+</style>
+<main id="app" aria-live="polite"></main>
+
+<style>
+dialog{border:0;border-radius:18px;padding:0;width:min(520px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 30px 80px rgba(40,0,15,.45)}
+dialog::backdrop{background:rgba(26,6,14,.55)}
+.dhead{background:var(--velvet);color:#fff;padding:16px 20px}
+.dbody{padding:18px 20px;display:grid;gap:14px}
+label{display:grid;gap:6px;font-weight:600;font-size:14px}
+input[type=text],input[type=date],select,textarea{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);font-size:16px}
+textarea{height:90px;padding:10px 12px;resize:vertical}
+.rate button{width:44px;height:44px;border:0;background:none;font-size:30px;color:var(--line);padding:0}
+.rate button.on{color:var(--pop)}
+.check{display:flex;gap:10px;align-items:center;font-weight:500}
+.check input{width:20px;height:20px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;font-weight:600;z-index:50}
+</style>
+<dialog id="logD">
+  <form id="logF" method="dialog">
+    <div class="dhead"><h2>Log a watch</h2></div>
+    <div class="dbody">
+      <label>Film or series<input type="text" id="lTitle" list="titleList" placeholder="Start typing a title" required></label>
+      <datalist id="titleList"></datalist>
+      <div class="row" id="lEp" hidden>
+        <label style="flex:1">Season<select id="lSeason"></select></label>
+        <label style="flex:1">Episode<select id="lEpisode"></select></label>
+      </div>
+      <div><div class="small muted">Your rating</div><div class="rate" id="lRate"></div></div>
+      <label>Watched on<input type="date" id="lDate"></label>
+      <label>Review (optional)<textarea id="lReview" placeholder="What stayed with you?"></textarea></label>
+      <label class="check"><input type="checkbox" id="lRe"> Rewatch</label>
+      <label class="check"><input type="checkbox" id="lCin"> Watched in a cinema (adds a ticket stub)</label>
+      <label id="lCinWrap" hidden>Cinema<input type="text" id="lCinName" placeholder="e.g. PVR Phoenix, Mumbai"></label>
+      <p class="small" id="lErr" style="color:var(--wow);margin:0" hidden></p>
+      <div class="row"><button class="btn" value="save" id="lSave">Save log</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast" hidden></div>
+
+<style>
+/* title page */
+.thero{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:640px){.thero{grid-template-columns:120px minmax(0,1fr);gap:16px}}
+.meta{display:flex;gap:8px 16px;flex-wrap:wrap;color:var(--muted);margin:8px 0 14px}
+.fig{position:relative;min-height:220px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;background:var(--c)}
+.vote{height:40px;border-radius:10px;overflow:hidden;display:flex;font-weight:700;font-size:14px}
+.vote div{display:flex;align-items:center;padding:0 12px;color:#fff;white-space:nowrap;transition:width .4s}
+.seasons{display:flex;gap:6px;flex-wrap:wrap}
+.ep{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.tick{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:none;font-weight:800}
+.tick.on{background:var(--laugh);border-color:var(--laugh);color:#fff}
+.locked{filter:blur(3px);user-select:none}
+.thread{background:var(--bg);border-radius:12px;padding:12px;margin:6px 0 10px 56px}
+@media(max-width:640px){.thread{margin-left:0}}
+</style>
+<style>
+/* room, clubs, profile, play */
+.screen{aspect-ratio:16/7;border-radius:16px;background:radial-gradient(ellipse at 50% 120%,var(--blue),#0b1d44 70%);color:#fff;position:relative;overflow:hidden;display:grid;place-items:center}
+.screen .tc{font-family:"Big Shoulders Display",sans-serif;font-size:clamp(40px,8vw,84px);font-weight:800;font-variant-numeric:tabular-nums}
+.float{position:absolute;bottom:10%;font-weight:800;font-size:15px;padding:4px 10px;border-radius:999px;color:#1d1219;animation:up 2.6s ease-out forwards}
+@keyframes up{to{transform:translateY(-160px);opacity:0}}
+.scrub{width:100%;accent-color:var(--pop)}
+.reacts{display:flex;gap:8px;flex-wrap:wrap}
+.reacts button{min-height:44px;padding:0 16px;border-radius:999px;border:0;font-weight:700;color:#1d1219;background:var(--c)}
+.chat{max-height:320px;overflow-y:auto}
+.chat p{margin:0;padding:6px 0;border-bottom:1px solid var(--line)}
+.chat time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;margin-inline-end:8px}
+.bar{height:10px;border-radius:5px;background:var(--surface2);overflow:hidden}.bar i{display:block;height:100%;background:var(--velvet2)}
+.stub{display:grid;grid-template-columns:minmax(0,1fr) 70px;background:var(--pop);color:#2b1300;border-radius:10px;overflow:hidden;
+  -webkit-mask:radial-gradient(circle at calc(100% - 70px) 0,#0000 8px,#000 8.5px) top/100% 51% no-repeat,radial-gradient(circle at calc(100% - 70px) 100%,#0000 8px,#000 8.5px) bottom/100% 51% no-repeat}
+.stub>div{padding:12px 14px}.stub>div+div{border-left:2px dashed rgba(43,19,0,.4);display:grid;place-items:center;font-family:"Big Shoulders Display",sans-serif;font-weight:800;font-size:22px;text-align:center;line-height:1}
+.stub b{font-family:"Big Shoulders Display",sans-serif;font-size:22px;display:block;line-height:1.05}
+.duel{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.duel button{border:0;padding:0;background:none;border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stats div{background:var(--surface);border-radius:14px;padding:14px}
+.stats b{display:block;font-family:"Big Shoulders Display",sans-serif;font-size:clamp(28px,4vw,40px);line-height:1}
+.clue{padding:10px 14px;border-radius:10px;background:var(--bg);margin:0 0 8px}
+</style>
+
+<script>
+{
+const TITLES=[
+ {id:'parasite',name:'Parasite',year:2019,kind:'film',by:'Bong Joon-ho',lang:'Korean',min:132,hue:[150,30],genres:'Thriller, dark comedy'},
+ {id:'manjummel',name:'Manjummel Boys',year:2024,kind:'film',by:'Chidambaram',lang:'Malayalam',min:135,hue:[25,160],genres:'Survival drama'},
+ {id:'pastlives',name:'Past Lives',year:2023,kind:'film',by:'Celine Song',lang:'English, Korean',min:106,hue:[210,330],genres:'Romance, drama'},
+ {id:'dune2',name:'Dune: Part Two',year:2024,kind:'film',by:'Denis Villeneuve',lang:'English',min:166,hue:[32,12],genres:'Science fiction'},
+ {id:'villagerock',name:'Village Rockstars',year:2017,kind:'film',by:'Rima Das',lang:'Assamese',min:87,hue:[95,190],genres:'Coming of age'},
+ {id:'aftersun',name:'Aftersun',year:2022,kind:'film',by:'Charlotte Wells',lang:'English',min:102,hue:[190,20],genres:'Drama'},
+ {id:'anatomy',name:'Anatomy of a Fall',year:2023,kind:'film',by:'Justine Triet',lang:'French, English',min:151,hue:[220,250],genres:'Courtroom drama'},
+ {id:'rrr',name:'RRR',year:2022,kind:'film',by:'S. S. Rajamouli',lang:'Telugu',min:187,hue:[5,40],genres:'Action epic'},
+ {id:'severance',name:'Severance',year:2022,kind:'series',by:'Apple TV+',lang:'English',min:50,hue:[180,210],genres:'Sci-fi thriller',seasons:[9,10]},
+ {id:'panchayat',name:'Panchayat',year:2020,kind:'series',by:'Prime Video',lang:'Hindi',min:35,hue:[80,45],genres:'Comedy drama',seasons:[8,8,8,8]}
+];
+const T=Object.fromEntries(TITLES.map(t=>[t.id,t]));
+const FRIENDS=[
+ {id:'ananya',name:'Ananya',r:{parasite:5,pastlives:4.5,aftersun:5,anatomy:4,dune2:3.5,severance:5}},
+ {id:'rohan',name:'Rohan',r:{rrr:5,dune2:5,parasite:4,manjummel:4.5,panchayat:4}},
+ {id:'meera',name:'Meera',r:{manjummel:5,villagerock:4.5,pastlives:4,panchayat:5,aftersun:4}},
+ {id:'kabir',name:'Kabir',r:{dune2:4.5,severance:4.5,anatomy:4.5,parasite:5,rrr:3}},
+ {id:'zoya',name:'Zoya',r:{aftersun:4.5,pastlives:5,villagerock:4,anatomy:5}}
+];
+const F=Object.fromEntries(FRIENDS.map(f=>[f.id,f]));
+const RX=[['gasp','Gasp'],['laugh','Laugh'],['cry','Cry'],['wow','Wow'],['ugh','Ugh']];
+const REVIEWS={
+ parasite:[['kabir',5,'Every staircase in this film is doing work. Rewatch and watch only the stairs.'],['ananya',5,'Funniest film I have ever been scared by.']],
+ dune2:[['rohan',5,'Saw it in IMAX twice. The sound alone is worth the ticket.'],['ananya',3.5,'Gorgeous, but I missed the quiet of Part One.']],
+ aftersun:[['zoya',4.5,'It sneaks up on you hours later.'],['meera',4,'That last ten minutes. I sat through the credits in silence.']],
+ manjummel:[['meera',5,'Watched it in a packed hall in Kochi. People were clapping at the end.']],
+ pastlives:[['zoya',5,'A film about the people we could have been.']]
+};
+const DEBATES={
+ dune2:{q:'Part Two is better than Part One',yes:64,no:36,args:[['rohan','yes','Bigger, braver, and the arena scene is pure cinema.'],['ananya','no','Part One had mood. Part Two has noise.']]},
+ parasite:{q:'Parasite deserved Best Picture over 1917',yes:81,no:19,args:[['kabir','yes','It is the rare film that works as genre and as an argument.']]},
+ rrr:{q:'RRR is the most rewatchable Indian film of the decade',yes:58,no:42,args:[['rohan','yes','Naatu Naatu alone guarantees a rewatch a month.']]}
+};
+const CLUBS=[
+ {id:'campus',name:'Campus Film Society',about:'IIT Bombay students. One film a week, discussion on Sunday nights.',members:42,pick:'aftersun',dueIn:3,posts:[['zoya','The swimming pool scene felt like a memory I did not know I had.'],['kabir','Anyone else catch the polaroid developing across the whole runtime?']],ranks:[['parasite',4.6],['pastlives',4.4],['anatomy',4.3],['rrr',3.9]]},
+ {id:'malayalam',name:'Malayalam Mondays',about:'New and classic Malayalam cinema, one pick every Monday.',members:118,pick:'manjummel',dueIn:1,posts:[['meera','Subtitled screening at my place on Sunday if anyone in Mumbai wants in.']],ranks:[['manjummel',4.7]]},
+ {id:'northeast',name:'Northeast on Screen',about:'Films from Assam and the Northeast, with directors joining live when they can.',members:27,pick:'villagerock',dueIn:6,posts:[['meera','Rima Das made this almost entirely by herself. Watch it with that in mind.']],ranks:[['villagerock',4.5]]}
+];
+const PUZZLES=[
+ {id:'villagerock',clues:['Assamese, 2017','A girl in a village dreams of owning a real guitar','Its director also shot, edited and produced it']},
+ {id:'parasite',clues:['Korean, 2019','Two families, one house, a lot of stairs','First non-English-language Best Picture winner']},
+ {id:'manjummel',clues:['Malayalam, 2024','A group of friends on a trip to Kodaikanal','Based on a real rescue at a cave']},
+ {id:'aftersun',clues:['British, 2022','A holiday in Turkey remembered years later','A father, a daughter and a camcorder']}
+];
+
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const dayNo=()=>{const d=new Date();return Math.floor(new Date(d.getFullYear(),d.getMonth(),d.getDate())/864e5)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stars=r=>'★'.repeat(Math.floor(r))+(r%1?'½':'');
+const tc=s=>{s=Math.max(0,Math.floor(s));return Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
+const $=id=>document.getElementById(id);
+
+const DEFAULT={logs:[
+  {id:1,t:'parasite',rating:5,date:'2026-11-02',review:'Still the best ending of the decade.',cinema:''},
+  {id:2,t:'dune2',rating:4,date:'2026-11-10',review:'',cinema:'PVR Phoenix, Mumbai'},
+  {id:3,t:'pastlives',rating:4.5,date:'2026-11-18',review:'',cinema:''},
+  {id:4,t:'severance',s:1,e:4,rating:4.5,date:'2026-11-25',review:'The hallways!',cinema:''}],
+ progress:{severance:[1,4]},likes:{},joined:{campus:true},rx:{},posts:{},threads:{},debateVotes:{},debateArgs:{},
+ elo:{},streak:{n:2,last:0},puzzle:{day:0,tries:[],done:false},top4:['parasite','aftersun','pastlives','manjummel']};
+let S;try{S=JSON.parse(localStorage.getItem('reelroom'))}catch(e){}
+if(!S||!S.logs)S=JSON.parse(JSON.stringify(DEFAULT));
+const save=()=>{try{localStorage.setItem('reelroom',JSON.stringify(S))}catch(e){}};
+const myRating=id=>{const l=S.logs.filter(x=>x.t===id&&x.rating);return l.length?l[l.length-1].rating:0};
+const seen=id=>S.logs.some(x=>x.t===id);
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2400)}
+
+function poster(t,cls='',tag=true){const [a,b]=t.hue;return `<a class="poster ${cls}" href="#title-${t.id}" style="background:linear-gradient(160deg,hsl(${a} 55% 42%),hsl(${b} 60% 22%))" aria-label="${esc(t.name)}">${tag?`<span class="tag">${t.kind==='series'?'Series':t.lang.split(',')[0]}</span>`:''}<b>${esc(t.name)}</b><i>${t.year}</i></a>`}
+
+/* seeded reaction curve per title + live reactions from rooms */
+function rand(seed){let x=0;for(const c of seed)x=(x*31+c.charCodeAt(0))>>>0;return()=>{x=(x*1664525+1013904223)>>>0;return x/4294967296}}
+function bins(t,n){const r=rand(t.id),out=[];const peaks=[0.18,0.47,0.71,0.9].map((p,i)=>({at:p+(r()-.5)*.08,type:RX[(i+Math.floor(r()*5))%5][0],h:6+r()*10}));
+ for(let i=0;i<n;i++){const x=i/n,o={};RX.forEach(([k])=>o[k]=r()*1.6);peaks.forEach(p=>{const d=Math.abs(x-p.at);if(d<.06)o[p.type]+=p.h*(1-d/.06)});out.push(o)}
+ (S.rx[t.id]||[]).forEach(e=>{const i=Math.min(n-1,Math.floor(e.sec/(t.min*60)*n));out[i][e.type]+=3});return out}
+function drawTimeline(svg,t){if(!svg)return;const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;const n=W<520?30:60,b=bins(t,n),max=Math.max(...b.map(o=>Object.values(o).reduce((a,c)=>a+c,0)));
+ const bw=W/n,base=H-22;let g='';b.forEach((o,i)=>{let y=base;RX.forEach(([k])=>{const h=o[k]/max*(base-26);y-=h;g+=`<rect x="${(i*bw+1).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1,bw-2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="var(--${k})"/>`})});
+ const ticks=W<520?[0,.5,1]:[0,.25,.5,.75,1];ticks.forEach(p=>{const x=Math.min(W-30,Math.max(0,p*W-(p?15:0)));g+=`<text x="${x}" y="${H-4}" font-size="12" fill="var(--muted)">${tc(p*t.min*60).slice(0,4)}</text>`});
+ let pi=0,pv=0;b.forEach((o,i)=>{const v=Object.values(o).reduce((a,c)=>a+c,0);if(v>pv){pv=v;pi=i}});
+ const px=(pi+.5)*bw,top=Object.entries(b[pi]).sort((a,c)=>c[1]-a[1])[0][0];const lbl=`Biggest ${top} at ${tc(pi/n*t.min*60).slice(0,4)}`;const lx=Math.min(W-150,Math.max(0,px-70));
+ g+=`<line x1="${px}" x2="${px}" y1="16" y2="${base}" stroke="var(--ink)" stroke-dasharray="3 3" opacity=".5"/><text x="${lx}" y="12" font-size="13" font-weight="700" fill="var(--ink)">${lbl}</text>`;svg.innerHTML=g}
+let ro=null;function watchTimeline(t){const s=document.querySelector('.fig svg');if(ro)ro.disconnect();if(!s)return;ro=new ResizeObserver(()=>drawTimeline(s,t));ro.observe(s)}
+
+/* ---------- views ---------- */
+function feedItems(){
+ const mine=S.logs.slice().reverse().slice(0,3).map(l=>({k:'log'+l.id,who:'You',t:l.t,txt:l.e?`watched S${l.s} E${l.e}`:'logged',rating:l.rating,review:l.review,ago:l.date}));
+ return mine.concat([
+  {k:'f1',who:'Meera',t:'manjummel',txt:'logged',rating:5,review:'Watched it in a packed hall in Kochi. People were clapping at the end.',ago:'2h ago',likes:12},
+  {k:'f2',who:'Rohan',t:'dune2',txt:'started a debate on',debate:true,ago:'5h ago',likes:31},
+  {k:'f3',who:'Zoya',t:'aftersun',txt:'posted in Campus Film Society about',review:'The swimming pool scene felt like a memory I did not know I had.',ago:'yesterday',likes:8},
+  {k:'f4',who:'Kabir',t:'severance',txt:'finished Season 2 of',rating:4.5,review:'Spoiler-free: the finale is worth the wait.',ago:'2 days ago',likes:19}])}
+function vFeed(){const items=feedItems().map(i=>{const t=T[i.t],liked=S.likes[i.k],n=(i.likes||0)+(liked?1:0);
+  return `<div class="item">${poster(t,'mini',false)}<div style="flex:1"><div><span class="who">${esc(i.who)}</span> ${i.txt} <a href="#title-${t.id}">${esc(t.name)}</a> ${i.rating?`<span class="stars">${stars(i.rating)}</span>`:''}</div>
+  ${i.review?`<p style="margin:4px 0">${esc(i.review)}</p>`:''}${i.debate?`<p style="margin:4px 0">"${esc(DEBATES.dune2.q)}" · <a href="#title-dune2">vote and argue</a></p>`:''}
+  <div class="row small muted" style="margin-top:6px"><span>${esc(i.ago)}</span><button class="pill ${liked?'on':''}" data-like="${i.k}" aria-pressed="${!!liked}">${liked?'♥':'♡'} ${n||'Like'}</button></div></div></div>`}).join('');
+ return `<p class="sample">Sample people and activity for the prototype.</p><div class="grid"><section><h1>What your friends are watching</h1><div style="margin-top:12px">${items}</div></section>
+ <aside class="stackgap"><div class="card"><div class="live">Live now</div><h3 style="margin:6px 0">Rohan and 3 friends are watching Dune: Part Two</h3><p class="small muted" style="margin:0 0 12px">Drop reactions at the moment they happen.</p><a class="btn blue" style="display:inline-flex;align-items:center;text-decoration:none" href="#room-dune2">Join the watch room</a></div>
+ <div class="card"><h3>Club deadlines</h3>${CLUBS.filter(c=>S.joined[c.id]||c.id==='malayalam').map(c=>`<div class="item"><div style="flex:1"><a href="#club-${c.id}"><b>${esc(c.name)}</b></a><div class="small muted">${esc(T[c.pick].name)} · discussion in ${c.dueIn} day${c.dueIn>1?'s':''}</div></div></div>`).join('')}</div>
+ <div class="card"><h3>Daily film puzzle</h3><p class="small muted" style="margin:4px 0 12px">Three clues, three guesses. Your streak: ${S.streak.n} days.</p><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="#play">Play today's puzzle</a></div></aside></div>`}
+
+function vDiscover(){const sec=(h,arr)=>`<h2 style="margin:28px 0 12px">${h}</h2><div class="shelf">${arr.map(t=>poster(t)).join('')}</div>`;
+ return `<h1>Discover</h1>${sec('Indian cinema',TITLES.filter(t=>['Malayalam','Assamese','Telugu','Hindi'].includes(t.lang)))}${sec('Series to start',TITLES.filter(t=>t.kind==='series'))}${sec('World cinema',TITLES.filter(t=>t.kind==='film'&&!['Malayalam','Assamese','Telugu'].includes(t.lang)))}`}
+
+function vTitle(id){const t=T[id];if(!t)return vMissing();const mr=myRating(id),rv=REVIEWS[id]||[],db=DEBATES[id];
+ const friendsR=FRIENDS.filter(f=>f.r[id]).map(f=>`<span class="pill">${esc(f.name)} <span class="stars">${stars(f.r[id])}</span></span>`).join('');
+ return `<p class="sample">Sample reactions, reviews and debates for the prototype.</p><div class="thero">${poster(t)}<div><h1>${esc(t.name)}</h1><div class="meta"><span>${t.year}</span><span>${esc(t.by)}</span><span>${esc(t.lang)}</span><span>${t.kind==='series'?t.seasons.length+' seasons':t.min+' min'}</span><span>${esc(t.genres)}</span></div>
+ <div class="row"><button class="btn" data-log="${id}">${seen(id)?'Log again':'Log it'}</button><a class="btn blue" style="display:inline-flex;align-items:center;text-decoration:none" href="#room-${id}">Start a watch room</a>${mr?`<span>Your rating <span class="stars">${stars(mr)}</span></span>`:''}</div>
+ ${friendsR?`<div class="row" style="margin-top:14px"><span class="small muted">Friends who rated it</span>${friendsR}</div>`:''}</div></div>
+ <section style="margin-top:34px"><h2>How audiences reacted, minute by minute</h2><p class="muted" style="margin:6px 0 10px">Built from reactions people drop in watch rooms. No spoilers, only feelings.</p><div class="fig"><svg role="img" aria-label="Reaction timeline for ${esc(t.name)}"></svg></div><div class="legend" style="margin-top:8px">${RX.map(([k,l])=>`<span style="--c:var(--${k})">${l}</span>`).join('')}</div></section>
+ ${t.kind==='series'?vEpisodes(t):''}
+ <div class="grid" style="margin-top:34px"><section><h2>Reviews from people you follow</h2>${rv.length?rv.map(([u,r,txt])=>`<div class="item"><div><span class="who">${esc(F[u].name)}</span> <span class="stars">${stars(r)}</span><p style="margin:4px 0 0">${esc(txt)}</p></div></div>`).join(''):'<p class="muted">No reviews from people you follow yet. Log it and write the first one.</p>'}</section>
+ <aside>${db?vDebate(id,db):`<div class="card"><h3>Defend your rating</h3><p class="small muted">No debate on this title yet. Start one by posting a hot take with your log.</p></div>`}</aside></div>`}
+
+function vDebate(id,db){const v=S.debateVotes[id],yes=db.yes+(v==='yes'?1:0),no=db.no+(v==='no'?1:0),p=Math.round(yes/(yes+no)*100);const args=db.args.concat(S.debateArgs[id]||[]);
+ return `<div class="card"><h3>Defend your rating</h3><p style="margin:6px 0 12px;font-weight:600">"${esc(db.q)}"</p><div class="vote"><div style="width:${p}%;background:var(--laugh)">Agree ${p}%</div><div style="width:${100-p}%;background:var(--wow)">${100-p}%</div></div>
+ <div class="row" style="margin:12px 0"><button class="pill ${v==='yes'?'on':''}" data-vote="${id}:yes">I agree</button><button class="pill ${v==='no'?'on':''}" data-vote="${id}:no">I disagree</button></div>
+ ${args.map(([u,side,txt])=>`<p class="small" style="margin:8px 0"><b>${esc(u==='you'?'You':F[u].name)}</b> <span class="muted">${side==='yes'?'agrees':'disagrees'}</span>: ${esc(txt)}</p>`).join('')}
+ ${v?`<form class="row" data-arg="${id}"><input type="text" name="a" placeholder="Make your case" style="flex:1" maxlength="200" aria-label="Your argument"><button class="btn">Post</button></form>`:'<p class="small muted">Vote to add your argument.</p>'}</div>`}
+
+function vEpisodes(t){const prog=S.progress[t.id]||[0,0],sel=vEpisodes.s[t.id]||prog[0]||1;const open=vEpisodes.open;
+ let rows='';for(let e=1;e<=t.seasons[sel-1];e++){const done=sel<prog[0]||(sel===prog[0]&&e<=prog[1]);const key=t.id+'-'+sel+'-'+e;const posts=(S.threads[key]||[]);const base=(e*7+sel*3)%11+2;
+  rows+=`<div class="ep"><button class="tick ${done?'on':''}" data-ep="${t.id}:${sel}:${e}" aria-label="Mark S${sel} E${e} watched">${done?'✓':e}</button><div><b>Season ${sel}, Episode ${e}</b><div class="small muted">${base+posts.length} posts in the episode thread</div></div>
+  ${done?`<button class="pill" data-thread="${key}">${open===key?'Close thread':'Open thread'}</button>`:'<span class="small muted">Watch to unlock</span>'}</div>`;
+  if(open===key&&done){rows+=`<div class="thread"><p class="small" style="margin:0 0 6px"><b>Ananya</b>: I did not breathe for the last five minutes.</p><p class="small" style="margin:0 0 6px"><b>Kabir</b>: The music cue at the end is doing so much.</p>${posts.map(p=>`<p class="small" style="margin:0 0 6px"><b>You</b>: ${esc(p)}</p>`).join('')}<form class="row" data-post="${key}"><input type="text" name="p" placeholder="Add to the thread" style="flex:1" maxlength="280" aria-label="Your post"><button class="btn">Post</button></form></div>`}
+  else if(!done&&e===((sel===prog[0]?prog[1]:sel<prog[0]?99:0)+1)){rows+=`<div class="thread"><p class="small locked" style="margin:0" aria-hidden="true">People are talking about what happens here. Log this episode to read along.</p><p class="small muted" style="margin:6px 0 0">Threads open once you mark the episode watched, so nothing is spoiled.</p></div>`}}
+ return `<section style="margin-top:34px"><h2>Episodes and spoiler-safe threads</h2><p class="muted" style="margin:6px 0 12px">You are up to ${prog[0]?`Season ${prog[0]}, Episode ${prog[1]}`:'the start'}. Threads after that stay locked.</p>
+ <div class="seasons">${t.seasons.map((_,i)=>`<button class="pill ${sel===i+1?'on':''}" data-season="${t.id}:${i+1}">Season ${i+1}</button>`).join('')}</div><div style="margin-top:8px">${rows}</div></section>`}
+vEpisodes.s={};vEpisodes.open=null;
+
+let room=null;
+function vRoom(id){const t=T[id];if(!t)return vMissing();
+ return `<p class="sample">Simulated watch room: the timer runs at 20× and your friends' reactions are scripted.</p><div class="row" style="justify-content:space-between"><div><div class="live">Live watch room</div><h1>${esc(t.name)}</h1></div><a class="btn ghost" style="display:inline-flex;align-items:center;text-decoration:none" href="#title-${id}">Leave room</a></div>
+ <div class="grid" style="margin-top:16px"><section><div class="screen" id="scr"><div class="tc" id="tcv">0:00:00</div></div>
+ <div class="row" style="margin:12px 0"><button class="btn" id="pp">Pause</button><input class="scrub" id="scrub" type="range" min="0" max="${t.min*60}" value="0" style="flex:1" aria-label="Playback position"></div>
+ <div class="reacts">${RX.map(([k,l])=>`<button style="--c:var(--${k})" data-rx="${k}">${l}</button>`).join('')}</div>
+ <h2 style="margin-top:28px">Room timeline</h2><div class="fig" style="min-height:160px"><svg role="img" aria-label="Reaction timeline"></svg></div></section>
+ <aside class="card"><h3>In the room</h3><p class="small muted" style="margin:4px 0 10px">You, Rohan, Kabir, Ananya</p><div class="chat" id="chat"></div><form class="row" id="chatF" style="margin-top:10px"><input type="text" name="m" placeholder="Say something" style="flex:1" maxlength="200" aria-label="Chat message"><button class="btn">Send</button></form></aside></div>`}
+const LINES=['this score though','the framing in this shot!','okay I need a minute','did everyone see that','I forgot how good this is','rewinding that in my head'];
+function startRoom(id){const t=T[id];room={id,sec:0,playing:true,chat:[]};
+ const tick=()=>{if(!room)return;if(room.playing){room.sec=Math.min(t.min*60,room.sec+5);$('tcv').textContent=tc(room.sec);$('scrub').value=room.sec}
+  if(room.playing&&Math.random()<.09){const f=FRIENDS[Math.floor(Math.random()*4)];if(Math.random()<.6){const k=RX[Math.floor(Math.random()*5)][0];addRx(k,f.name)}else addChat(f.name,LINES[Math.floor(Math.random()*LINES.length)])}};
+ room.iv=setInterval(tick,250);addChat('Rohan','starting now, phones down');}
+function addChat(who,txt){if(!room)return;room.chat.push([room.sec,who,txt]);drawChat()}
+function drawChat(){const c=$('chat');if(!c||!room)return;c.innerHTML=room.chat.slice(-60).map(([s,w,x])=>`<p><time>${tc(s)}</time><b>${esc(w)}</b> ${esc(x)}</p>`).join('');c.scrollTop=c.scrollHeight}
+function addRx(k,who){const t=T[room.id];(S.rx[t.id]=S.rx[t.id]||[]).push({sec:room.sec,type:k});if(who==='You')save();const sc=$('scr');if(sc){const el=document.createElement('span');el.className='float';el.style.background=`var(--${k})`;el.style.left=(10+Math.random()*75)+'%';el.textContent=(who==='You'?'You':who)+': '+RX.find(r=>r[0]===k)[1];sc.appendChild(el);setTimeout(()=>el.remove(),2700)}
+ addChat(who,'reacted '+RX.find(r=>r[0]===k)[1].toLowerCase());drawTimeline(document.querySelector('.fig svg'),t)}
+
+function vClubs(){return `<h1>Clubs</h1><p class="muted" style="margin:8px 0 20px">Watch the same film each week, then talk about it at the same time.</p><p class="sample">Sample clubs for the prototype.</p><div class="shelf" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${CLUBS.map(c=>`<div class="card"><div class="row" style="align-items:flex-start;flex-wrap:nowrap">${poster(T[c.pick],'mini',false)}<div><h3><a href="#club-${c.id}" style="color:inherit">${esc(c.name)}</a></h3><p class="small muted" style="margin:4px 0">${esc(c.about)}</p><p class="small" style="margin:0">${c.members+(S.joined[c.id]?1:0)} members · this week: ${esc(T[c.pick].name)}</p></div></div><div class="row" style="margin-top:12px"><button class="btn ${S.joined[c.id]?'ghost':''}" data-join="${c.id}">${S.joined[c.id]?'Joined':'Join club'}</button><a href="#club-${c.id}">Open</a></div></div>`).join('')}</div>`}
+function vClub(id){const c=CLUBS.find(x=>x.id===id);if(!c)return vMissing();const t=T[c.pick],posts=c.posts.concat((S.posts[id]||[]).map(p=>['you',p]));
+ return `<p class="sample">Sample club for the prototype.</p><div class="thero">${poster(t)}<div><div class="small muted">${esc(c.name)} · this week's pick</div><h1>${esc(t.name)}</h1><p class="muted">Watch by ${new Date(Date.now()+c.dueIn*864e5).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'short'})}. Live discussion starts at 9 pm.</p>
+ <div class="row"><button class="btn ${S.joined[id]?'ghost':''}" data-join="${id}">${S.joined[id]?'Joined':'Join club'}</button><button class="btn" data-log="${t.id}">${seen(t.id)?'Logged':'Log it when you watch'}</button><a class="btn blue" style="display:inline-flex;align-items:center;text-decoration:none" href="#room-${t.id}">Watch together</a></div></div></div>
+ <div class="grid" style="margin-top:34px"><section><h2>Discussion</h2>${posts.map(([u,txt])=>`<div class="item"><div><span class="who">${esc(u==='you'?'You':F[u].name)}</span><p style="margin:4px 0 0">${esc(txt)}</p></div></div>`).join('')}
+ ${S.joined[id]?`<form class="row" data-cpost="${id}" style="margin-top:12px"><input type="text" name="p" placeholder="Share a thought about ${esc(t.name)}" style="flex:1" maxlength="280" aria-label="Your post"><button class="btn">Post</button></form>`:'<p class="muted">Join the club to post.</p>'}</section>
+ <aside class="card"><h3>Club ranking so far</h3>${c.ranks.map(([tid,sc],i)=>`<div class="item"><b style="width:22px">${i+1}</b><a href="#title-${tid}" style="flex:1">${esc(T[tid].name)}</a><span>${sc.toFixed(1)}</span></div>`).join('')}</aside></div>`}
+
+function match(f){const shared=Object.keys(f.r).filter(k=>myRating(k));if(!shared.length)return null;const d=shared.reduce((a,k)=>a+Math.abs(f.r[k]-myRating(k)),0)/shared.length;return {p:Math.round(100-d*20),n:shared.length}}
+function vProfile(){const films=S.logs.filter(l=>T[l.t].kind==='film'),eps=S.logs.filter(l=>l.e),mins=S.logs.reduce((a,l)=>a+T[l.t].min,0),stubs=S.logs.filter(l=>l.cinema);
+ const m=FRIENDS.map(f=>[f,match(f)]).sort((a,b)=>(b[1]?b[1].p:-1)-(a[1]?a[1].p:-1));
+ return `<div class="grid"><section><h1>Your year in film</h1><div class="stats" style="margin-top:16px"><div><b>${films.length}</b>films logged</div><div><b>${eps.length}</b>episodes</div><div><b>${Math.round(mins/60)}</b>hours watched</div></div>
+ <h2 style="margin:30px 0 12px">Top four</h2><div class="shelf" style="grid-template-columns:repeat(4,minmax(0,1fr))">${S.top4.map(id=>poster(T[id])).join('')}</div>
+ <h2 style="margin:30px 0 12px">Ticket stubs</h2>${stubs.length?`<div class="shelf" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${stubs.map(l=>`<div class="stub"><div><b>${esc(T[l.t].name)}</b><span class="small">${esc(l.cinema)}</span></div><div>${esc(l.date.slice(8))}<br><span style="font-size:13px">${new Date(l.date+'T00:00').toLocaleString(undefined,{month:'short'})}</span></div></div>`).join('')}</div>`:'<p class="muted">Log a film you saw in a cinema to collect your first stub.</p>'}
+ <h2 style="margin:30px 0 12px">Filmography badges</h2>${[['Bong Joon-ho',['parasite'],8],['Denis Villeneuve',['dune2'],11],['Rima Das',['villagerock'],5]].map(([n,ids,tot])=>{const c=ids.filter(seen).length+ (n==='Bong Joon-ho'?2:n==='Denis Villeneuve'?4:0);return `<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><span>${n}</span><span class="small muted">${c} of ${tot} features</span></div><div class="bar"><i style="width:${c/tot*100}%"></i></div></div>`}).join('')}
+ <p class="sample" style="margin-top:12px">Badge counts include sample history.</p></section>
+ <aside class="card"><h3>Taste match</h3><p class="small muted" style="margin:4px 0 10px">How closely your ratings line up with each friend's, on films you have both rated.</p>${m.map(([f,x])=>`<div style="margin:12px 0"><div class="row" style="justify-content:space-between"><b>${esc(f.name)}</b><span>${x?x.p+'%':'Rate more to compare'}</span></div>${x?`<div class="bar"><i style="width:${x.p}%;background:var(--laugh)"></i></div><div class="small muted">${x.n} shared title${x.n>1?'s':''}</div>`:''}</div>`).join('')}</aside></div>`}
+
+function vPlay(){const d=dayNo(),pz=PUZZLES[d%PUZZLES.length];if(S.puzzle.day!==d)S.puzzle={day:d,tries:[],done:false};const P=S.puzzle,shown=Math.min(3,P.tries.length+1),won=P.tries.includes(pz.id);
+ const pool=TITLES.filter(t=>seen(t.id)||myRating(t.id)||true);const pair=vPlay.pair||(vPlay.pair=pick2());const rank=Object.entries(S.elo).sort((a,b)=>b[1]-a[1]).slice(0,6);
+ const chosen=vPlay.group||[];const gp=groupPick(chosen);
+ return `<h1>Play</h1><div class="grid" style="margin-top:16px"><section class="stackgap">
+ <div class="card"><h2>Daily film puzzle</h2><p class="muted" style="margin:4px 0 12px">Guess today's film. A new clue appears after each wrong guess. Streak: ${S.streak.n} days.</p>
+ ${pz.clues.slice(0,P.done?3:shown).map(c=>`<p class="clue">${esc(c)}</p>`).join('')}
+ ${P.tries.filter(x=>x!==pz.id).map(x=>`<p class="small" style="color:var(--wow);margin:4px 0">Not ${esc(T[x]?T[x].name:x)}</p>`).join('')}
+ ${P.done?`<p style="font-weight:700">${won?`Solved: ${esc(T[pz.id].name)}. See you tomorrow.`:`It was ${esc(T[pz.id].name)}. Your streak resets.`}</p><a href="#title-${pz.id}">Go to ${esc(T[pz.id].name)}</a>`:`<form class="row" id="pzF"><input type="text" name="g" list="titleList" placeholder="Your guess" style="flex:1" aria-label="Your guess"><button class="btn">Guess</button></form>`}</div>
+ <div class="card"><h2>Head to head</h2><p class="muted" style="margin:4px 0 12px">Pick the film you would rather rewatch. Every pick sharpens your all-time ranking.</p><div class="duel">${pair.map(id=>`<button data-duel="${id}" aria-label="Pick ${esc(T[id].name)}">${poster(T[id]).replace('<a ','<span ').replace('</a>','</span>').replace(/href="[^"]*"/,'')}</button>`).join('')}</div>
+ ${rank.length?`<h3 style="margin-top:16px">Your ranking</h3>${rank.map(([id],i)=>`<div class="item"><b style="width:22px">${i+1}</b><span>${esc(T[id].name)}</span></div>`).join('')}`:''}</div></section>
+ <aside class="card"><h3>Group pick</h3><p class="small muted" style="margin:4px 0 10px">Choose who is watching tonight. We find a title none of you have seen that the group should like.</p>${FRIENDS.map(f=>`<label class="check"><input type="checkbox" data-gp="${f.id}" ${chosen.includes(f.id)?'checked':''}> ${esc(f.name)}</label>`).join('')}
+ <div style="margin-top:14px">${chosen.length?(gp?`<p style="margin:0 0 8px">Tonight: <b>${esc(gp.name)}</b></p>${poster(gp)}`:'<p class="muted">Everyone has seen everything in the sample catalogue.</p>'):'<p class="muted">Pick at least one friend.</p>'}</div></aside></div>`}
+function pick2(){const ids=TITLES.filter(t=>t.kind==='film').map(t=>t.id);const a=ids[Math.floor(Math.random()*ids.length)];let b=a;while(b===a)b=ids[Math.floor(Math.random()*ids.length)];return [a,b]}
+function groupPick(ids){const unseen=TITLES.filter(t=>!seen(t.id)&&ids.every(f=>!F[f].r[t.id]));if(!unseen.length)return null;const score=t=>FRIENDS.filter(f=>!ids.includes(f.id)&&f.r[t.id]).reduce((a,f)=>a+f.r[t.id],0)+(t.kind==='film'?.5:0);return unseen.sort((a,b)=>score(b)-score(a))[0]}
+function vMissing(){return `<h1>That page isn't here</h1><p><a href="#feed">Back to your feed</a></p>`}
+
+/* ---------- router ---------- */
+function render(){const h=location.hash.slice(1)||'feed';if(room&&!h.startsWith('room-')){clearInterval(room.iv);room=null}
+ const [r,...rest]=h.split('-'),id=rest.join('-');const app=$('app');
+ document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.r===r||(r==='club'&&a.dataset.r==='clubs')||(r==='title'&&a.dataset.r==='discover')));
+ app.innerHTML=r==='feed'?vFeed():r==='discover'?vDiscover():r==='title'?vTitle(id):r==='room'?vRoom(id):r==='clubs'?vClubs():r==='club'?vClub(id):r==='profile'?vProfile():r==='play'?vPlay():vMissing();
+ if(r==='title'&&T[id])watchTimeline(T[id]);
+ if(r==='room'&&T[id]){if(!room||room.id!==id){if(room)clearInterval(room.iv);startRoom(id)}else drawChat();watchTimeline(T[id]);$('pp').textContent=room.playing?'Pause':'Play';$('scrub').value=room.sec;$('tcv').textContent=tc(room.sec)}}
+function rerender(){const y=scrollY;render();scrollTo(0,y)}
+addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.like){S.likes[d.like]=!S.likes[d.like];save();rerender()}
+ else if(d.log){openLog(d.log)}
+ else if(d.vote){const [id,v]=d.vote.split(':');S.debateVotes[id]=v;save();rerender()}
+ else if(d.season){const [id,s]=d.season.split(':');vEpisodes.s[id]=+s;vEpisodes.open=null;rerender()}
+ else if(d.ep){const [id,s,ep]=d.ep.split(':').map((x,i)=>i?+x:x);const p=S.progress[id]||[0,0];const done=s<p[0]||(s===p[0]&&ep<=p[1]);
+  if(done){S.progress[id]=ep>1?[s,ep-1]:(s>1?[s-1,T[id].seasons[s-2]]:[0,0]);S.logs=S.logs.filter(l=>!(l.t===id&&l.s===s&&l.e===ep))}
+  else{S.progress[id]=[s,ep];S.logs.push({id:Date.now(),t:id,s,e:ep,rating:0,date:today(),review:'',cinema:''});toast(`Logged S${s} E${ep}. Its thread is open.`)}save();rerender()}
+ else if(d.thread){vEpisodes.open=vEpisodes.open===d.thread?null:d.thread;rerender()}
+ else if(d.join){S.joined[d.join]=!S.joined[d.join];save();toast(S.joined[d.join]?'Joined the club':'Left the club');rerender()}
+ else if(d.rx&&room){addRx(d.rx,'You')}
+ else if(b.id==='pp'&&room){room.playing=!room.playing;b.textContent=room.playing?'Pause':'Play'}
+ else if(d.duel){const [a,c]=vPlay.pair,w=d.duel,l=w===a?c:a;const ra=S.elo[w]||1000,rb=S.elo[l]||1000,ex=1/(1+10**((rb-ra)/400));S.elo[w]=Math.round(ra+32*(1-ex));S.elo[l]=Math.round(rb-32*(1-ex));vPlay.pair=pick2();save();rerender()}
+});
+document.addEventListener('input',e=>{if(e.target.id==='scrub'&&room){room.sec=+e.target.value;$('tcv').textContent=tc(room.sec)}});
+document.addEventListener('change',e=>{const g=e.target.dataset&&e.target.dataset.gp;if(g){const s=new Set(vPlay.group||[]);e.target.checked?s.add(g):s.delete(g);vPlay.group=[...s];rerender()}});
+document.addEventListener('submit',e=>{const f=e.target;if(f.id==='logF')return;e.preventDefault();const v=(f.querySelector('input')||{}).value?.trim();if(!v)return;
+ if(f.dataset.arg){const id=f.dataset.arg;(S.debateArgs[id]=S.debateArgs[id]||[]).push(['you',S.debateVotes[id],v]);toast('Argument posted')}
+ else if(f.dataset.post){(S.threads[f.dataset.post]=S.threads[f.dataset.post]||[]).push(v);toast('Posted to the thread')}
+ else if(f.dataset.cpost){(S.posts[f.dataset.cpost]=S.posts[f.dataset.cpost]||[]).push(v);toast('Posted to the club')}
+ else if(f.id==='chatF'){addChat('You',v);f.reset();return}
+ else if(f.id==='pzF'){const t=TITLES.find(x=>x.name.toLowerCase()===v.toLowerCase());if(!t){toast('Pick a title from the list');return}const d=dayNo(),pz=PUZZLES[d%PUZZLES.length];S.puzzle.tries.push(t.id);
+  if(t.id===pz.id){S.puzzle.done=true;S.streak.n=S.streak.last===d-1||S.streak.last===0?S.streak.n+1:1;S.streak.last=d;toast('Solved!')}else if(S.puzzle.tries.length>=3){S.puzzle.done=true;S.streak.n=0;S.streak.last=d}}
+ save();rerender()});
+
+/* search */
+$('q').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase(),r=$('res');if(!v){r.hidden=true;return}const m=TITLES.filter(t=>(t.name+' '+t.by+' '+t.lang).toLowerCase().includes(v)).slice(0,6);
+ r.innerHTML=m.length?m.map(t=>`<a href="#title-${t.id}">${poster(t,'mini',false).replace('<a ','<span ').replace('</a>','</span>').replace(/href="[^"]*"/,'')}<span><b>${esc(t.name)}</b><br><span class="small muted">${t.year} · ${esc(t.by)}</span></span></a>`).join(''):'<p style="padding:12px 14px;margin:0" class="muted">No match in the sample catalogue.</p>';r.hidden=false});
+$('res').addEventListener('click',()=>{$('res').hidden=true;$('q').value=''});
+document.addEventListener('click',e=>{if(!e.target.closest('.search'))$('res').hidden=true});
+
+/* log dialog */
+$('titleList').innerHTML=TITLES.map(t=>`<option value="${esc(t.name)}">`).join('');
+let rating=0;const rateEl=$('lRate');
+const drawRate=()=>rateEl.innerHTML=[1,2,3,4,5].map(n=>`<button type="button" class="${n<=rating?'on':''}" data-r="${n}" aria-label="${n} star${n>1?'s':''}">★</button>`).join('');
+rateEl.addEventListener('click',e=>{const b=e.target.closest('button');if(b){rating=+b.dataset.r===rating?0:+b.dataset.r;drawRate()}});
+function syncEp(){const t=TITLES.find(x=>x.name===$('lTitle').value);const w=$('lEp');if(t&&t.kind==='series'){w.hidden=false;const s=$('lSeason');if(s.dataset.t!==t.id){s.dataset.t=t.id;s.innerHTML=t.seasons.map((_,i)=>`<option value="${i+1}">Season ${i+1}</option>`).join('');const p=S.progress[t.id];if(p&&p[0])s.value=p[0]}
+ const n=t.seasons[+s.value-1];$('lEpisode').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}">Episode ${i+1}</option>`).join('')}else w.hidden=true}
+$('lTitle').addEventListener('input',syncEp);$('lSeason').addEventListener('change',()=>{$('lSeason').dataset.t+='';const t=TITLES.find(x=>x.name===$('lTitle').value);const n=t.seasons[+$('lSeason').value-1];$('lEpisode').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}">Episode ${i+1}</option>`).join('')});
+$('lCin').addEventListener('change',e=>$('lCinWrap').hidden=!e.target.checked);
+function openLog(id){const f=$('logF');f.reset();rating=0;drawRate();$('lErr').hidden=true;$('lCinWrap').hidden=true;$('lDate').value=today();$('lSeason').dataset.t='';$('lTitle').value=id?T[id].name:'';syncEp();$('logD').showModal();(id?$('lReview'):$('lTitle')).focus()}
+$('openLog').addEventListener('click',()=>openLog());
+$('logF').addEventListener('submit',e=>{if(e.submitter&&e.submitter.value==='cancel')return;const t=TITLES.find(x=>x.name.toLowerCase()===$('lTitle').value.trim().toLowerCase());
+ if(!t){e.preventDefault();const er=$('lErr');er.textContent='Choose a title from the list. The prototype only knows the sample catalogue.';er.hidden=false;return}
+ const l={id:Date.now(),t:t.id,rating,date:$('lDate').value||today(),review:$('lReview').value.trim(),rewatch:$('lRe').checked,cinema:$('lCin').checked?($('lCinName').value.trim()||'A cinema'):''};
+ if(t.kind==='series'){l.s=+$('lSeason').value;l.e=+$('lEpisode').value;const p=S.progress[t.id]||[0,0];if(l.s>p[0]||(l.s===p[0]&&l.e>p[1]))S.progress[t.id]=[l.s,l.e]}
+ S.logs.push(l);save();toast(`Logged ${t.name}${l.cinema?' · ticket stub added':''}`);setTimeout(rerender,0)});
+
+render();
+}
+</script>
+</body>
+</html>

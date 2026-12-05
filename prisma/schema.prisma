@@ -1,0 +1,278 @@
+// Reelroom data model.
+// Local development uses SQLite (zero setup). For production, change the
+// provider to "postgresql" and point DATABASE_URL at Postgres (Neon, Supabase,
+// RDS...). String fields like `kind` and `side` would become enums there.
+
+generator client {
+  provider        = "prisma-client-js"
+  engineType      = "client" // Rust-free client with driver adapters (see src/lib/db.ts)
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  handle    String   @unique
+  name      String
+  bio       String?
+  topFour   String? // comma-separated Title slugs, in order
+  createdAt DateTime @default(now())
+
+  logs          LogEntry[]
+  likes         Like[]
+  following     Follow[]       @relation("follower")
+  followers     Follow[]       @relation("following")
+  hostedRooms   WatchRoom[]
+  roomEvents    RoomEvent[]
+  episodePosts  EpisodePost[]
+  debates       Debate[]
+  debateVotes   DebateVote[]
+  debateArgs    DebateArg[]
+  clubs         ClubMember[]
+  clubPosts     ClubPost[]
+  puzzleAttempts PuzzleAttempt[]
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+}
+
+// A film or a series. Most rows will come from TMDB (see src/lib/tmdb.ts).
+model Title {
+  id         String  @id @default(cuid())
+  slug       String  @unique
+  tmdbId     Int?
+  kind       String // "FILM" | "SERIES"
+  name       String
+  year       Int?
+  creator    String? // director for films, network/platform for series
+  language   String?
+  runtimeMin Int? // film runtime, or typical episode length for series
+  genres     String?
+  posterPath String? // TMDB poster path; null falls back to a generated poster
+  hueA       Int     @default(330)
+  hueB       Int     @default(20)
+  createdAt  DateTime @default(now())
+
+  seasons    Season[]
+  logs       LogEntry[]
+  rooms      WatchRoom[]
+  roomEvents RoomEvent[]
+  debates    Debate[]
+  clubPicks  ClubPick[]
+  puzzleDays PuzzleDay[]
+
+  @@unique([tmdbId, kind])
+}
+
+model Season {
+  id       String    @id @default(cuid())
+  titleId  String
+  number   Int
+  title    Title     @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+
+  @@unique([titleId, number])
+}
+
+model Episode {
+  id         String        @id @default(cuid())
+  seasonId   String
+  number     Int
+  name       String?
+  runtimeMin Int?
+  season     Season        @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  logs       LogEntry[]
+  posts      EpisodePost[]
+
+  @@unique([seasonId, number])
+}
+
+// One "watch". A film log has no episode; a series log usually points at one.
+model LogEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  titleId   String
+  episodeId String?
+  rating    Float? // 0.5 to 5 in half steps
+  watchedOn DateTime
+  review    String?
+  rewatch   Boolean  @default(false)
+  cinema    String? // set when watched in a cinema: becomes a ticket stub
+  createdAt DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title   Title    @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  likes   Like[]
+
+  @@index([userId, createdAt])
+  @@index([titleId])
+}
+
+model Like {
+  userId    String
+  logId     String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  log       LogEntry @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@id([userId, logId])
+}
+
+// A watch room is a shared clock + reaction stream. People watch on their own
+// streaming service; the room keeps everyone's timecode in sync.
+model WatchRoom {
+  id          String   @id @default(cuid())
+  titleId     String
+  hostId      String
+  positionSec Int      @default(0) // playback position at `clockAt`
+  playing     Boolean  @default(true)
+  clockAt     DateTime @default(now())
+  endedAt     DateTime?
+  createdAt   DateTime @default(now())
+
+  title  Title       @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  host   User        @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  events RoomEvent[]
+}
+
+model RoomEvent {
+  id        String   @id @default(cuid())
+  roomId    String
+  titleId   String // denormalised so the title's reaction timeline is one query
+  userId    String
+  kind      String // "REACTION" | "CHAT"
+  reaction  String? // "gasp" | "laugh" | "cry" | "wow" | "ugh"
+  text      String?
+  atSecond  Int
+  createdAt DateTime @default(now())
+
+  room  WatchRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  title Title     @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@index([titleId, kind])
+}
+
+// Spoiler-safe threads: the API only returns posts for episodes the reader has logged.
+model EpisodePost {
+  id        String   @id @default(cuid())
+  episodeId String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+  episode   Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([episodeId, createdAt])
+}
+
+// "Defend your rating": a claim, votes, and arguments for each side.
+model Debate {
+  id        String       @id @default(cuid())
+  titleId   String
+  authorId  String
+  claim     String
+  createdAt DateTime     @default(now())
+  title     Title        @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  author    User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  votes     DebateVote[]
+  args      DebateArg[]
+}
+
+model DebateVote {
+  debateId String
+  userId   String
+  side     String // "AGREE" | "DISAGREE"
+  debate   Debate @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([debateId, userId])
+}
+
+model DebateArg {
+  id        String   @id @default(cuid())
+  debateId  String
+  userId    String
+  side      String
+  body      String
+  createdAt DateTime @default(now())
+  debate    Debate   @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Club {
+  id        String       @id @default(cuid())
+  slug      String       @unique
+  name      String
+  about     String
+  createdAt DateTime     @default(now())
+  members   ClubMember[]
+  picks     ClubPick[]
+  posts     ClubPost[]
+}
+
+model ClubMember {
+  clubId   String
+  userId   String
+  role     String   @default("MEMBER") // "OWNER" | "MEMBER"
+  joinedAt DateTime @default(now())
+  club     Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([clubId, userId])
+}
+
+model ClubPick {
+  id        String     @id @default(cuid())
+  clubId    String
+  titleId   String
+  discussAt DateTime
+  createdAt DateTime   @default(now())
+  club      Club       @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  title     Title      @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  posts     ClubPost[]
+}
+
+model ClubPost {
+  id        String    @id @default(cuid())
+  clubId    String
+  pickId    String?
+  userId    String
+  body      String
+  createdAt DateTime  @default(now())
+  club      Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  pick      ClubPick? @relation(fields: [pickId], references: [id], onDelete: SetNull)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Daily puzzle: the answer never leaves the server until the round is over.
+model PuzzleDay {
+  date     String          @id // "YYYY-MM-DD"
+  titleId  String
+  clues    String // JSON array of strings, hardest first; one more is revealed per wrong guess
+  title    Title           @relation(fields: [titleId], references: [id], onDelete: Cascade)
+  attempts PuzzleAttempt[]
+}
+
+model PuzzleAttempt {
+  userId  String
+  date    String
+  guesses String  @default("[]") // JSON array of Title slugs
+  solved  Boolean @default(false)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day     PuzzleDay @relation(fields: [date], references: [date], onDelete: Cascade)
+
+  @@id([userId, date])
+}
